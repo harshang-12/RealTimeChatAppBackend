@@ -34,44 +34,47 @@ const loginUser = async (req, res) => {
   const { username, password } = req.body;
 
   try {
-    // Find user by username
+    if (!username || !password) {
+      return res.status(400).json({ error: "Username and password are required." });
+    }
+
     const user = await User.findOne({ username });
     if (!user) {
       return res.status(404).json({ error: "User not found." });
     }
 
-    // Validate password
-    const isPasswordValid = await bcrypt.compare(password, user.password);
+    
+
+    if (!user.password) {
+      return res.status(500).json({ error: "User password is missing in DB. Please reset password." });
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password).catch(() => false);
     if (!isPasswordValid) {
       return res.status(401).json({ error: "Invalid credentials." });
     }
 
-    // Generate JWT token
     const token = jwt.sign({ id: user._id }, SECRET_KEY, { expiresIn: "24h" });
 
-    // Store token in HTTP-only cookie
     res.cookie("token", token, {
-      httpOnly: true, // prevent client JS access
-      secure: process.env.NODE_ENV === "production", // send only over HTTPS in production
-      sameSite: "strict", // CSRF protection
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 24 * 60 * 60 * 1000,
     });
 
-    // Send success response (without exposing token)
-    res.status(200).json({
+    return res.status(200).json({
       message: "Login successful",
-      user: {
-        _id: user._id,
-        username: user.username,
-        email: user.email,
-      },
-      token
+      user: { _id: user._id, username: user.username, email: user.email },
+      token,
     });
+
   } catch (error) {
     console.error("Login error:", error);
-    res.status(500).json({ error: "Internal server error" });
+    return res.status(500).json({ error: "Internal server error" });
   }
 };
+
 
 
 module.exports = { registerUser, loginUser };

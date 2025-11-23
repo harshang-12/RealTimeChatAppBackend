@@ -1,46 +1,47 @@
-const { WebSocketServer } = require('ws');
-const Chat = require('./Models/Chat');
+const { WebSocketServer } = require("ws");
+const Chat = require("./Models/Chat");
+const Message = require("./Models/Message");
 
 const connectedUsers = new Map();
 
 const initializeWebSocket = (server) => {
   const wss = new WebSocketServer({ server });
-  console.log('⚡ WebSocket server initialized');
+  console.log("⚡ WebSocket server initialized");
 
-  wss.on('connection', (ws) => {
-    console.log('🔌 Client connected');
+  wss.on("connection", (ws) => {
+    console.log("🔌 Client connected");
     let currentUserId = null;
 
-    ws.on('message', async (data) => {
+    ws.on("message", async (data) => {
       let payload;
       try {
         payload = JSON.parse(data);
       } catch {
-        return sendError(ws, 'Invalid JSON format');
+        return sendError(ws, "Invalid JSON format");
       }
 
       const { type } = payload;
 
       switch (type) {
-        case 'authenticate':
+        case "authenticate":
           return handleAuthentication(ws, payload);
 
-        case 'chat':
+        case "chat":
           return handleIncomingMessage(ws, payload);
 
-        case 'typing':
+        case "typing":
           return handleTypingEvent(payload, true);
 
-        case 'stop_typing':
+        case "stop_typing":
           return handleTypingEvent(payload, false);
 
         default:
-          return sendError(ws, 'Unknown event type');
+          return sendError(ws, "Unknown event type");
       }
     });
 
-    ws.on('close', () => {
-      console.log('🔌 Client disconnected');
+    ws.on("close", () => {
+      console.log("🔌 Client disconnected");
       if (currentUserId) {
         connectedUsers.delete(currentUserId);
         console.log(`👋 User disconnected: ${currentUserId}`);
@@ -49,34 +50,46 @@ const initializeWebSocket = (server) => {
 
     // ===== Event Handlers =====
     function handleAuthentication(ws, { userId }) {
-      if (!userId) return sendError(ws, 'Authentication failed: Missing userId');
+      if (!userId) return sendError(ws, "Authentication failed: Missing userId");
       currentUserId = userId;
       connectedUsers.set(userId, ws);
-      sendSuccess(ws, 'Authenticated');
+      sendSuccess(ws, "Authenticated");
       console.log(`🔐 Authenticated user: ${userId}`);
     }
 
     async function handleIncomingMessage(ws, { chatId, senderId, content, messageType, fileType }) {
-      if (!chatId || !senderId || !content) return sendError(ws, 'Invalid chat message fields');
+
+      console.log( "chatId:", chatId, "senderId:", senderId, "content:", content, "messageType:", messageType, "fileType:", fileType);
+      
+      if (!chatId || !senderId || !content)
+        return sendError(ws, "Invalid chat message fields");
 
       const chat = await Chat.findById(chatId);
-      if (!chat) return sendError(ws, 'Chat not found');
+      if (!chat) return sendError(ws, "Chat not found");
 
-      const message = {
+      const message = await Message.create({
+        chat: chatId,
         sender: senderId,
         content,
-        messageType: messageType || 'text',
+        messageType: messageType || "text",
         fileType: fileType || null,
-        timestamp: new Date(),
-      };
+      });
 
-      chat.messages.push(message);
+      // update last message reference
+      chat.lastMessage = message._id;
       await chat.save();
 
       broadcastToParticipants(chat.participants, {
-        type: 'chat',
+        type: "chat",
         chatId,
-        message,
+        message: {
+          _id: message._id,
+          sender: senderId,
+          content,
+          messageType: message.messageType,
+          fileType: message.fileType,
+          createdAt: message.createdAt,
+        },
       });
     }
 
@@ -88,7 +101,7 @@ const initializeWebSocket = (server) => {
         .then((chat) => {
           if (!chat) return;
           broadcastToParticipants(chat.participants, {
-            type: isTyping ? 'typing' : 'stop_typing',
+            type: isTyping ? "typing" : "stop_typing",
             chatId,
             senderId,
           });
@@ -96,13 +109,13 @@ const initializeWebSocket = (server) => {
         .catch(() => {});
     }
 
-    // ===== Helper Functions =====
+    // ===== Helpers =====
     function sendError(ws, error) {
-      ws.send(JSON.stringify({ status: 'error', error }));
+      ws.send(JSON.stringify({ status: "error", error }));
     }
 
     function sendSuccess(ws, message) {
-      ws.send(JSON.stringify({ status: 'success', message }));
+      ws.send(JSON.stringify({ status: "success", message }));
     }
 
     function broadcastToParticipants(participants, payload) {
