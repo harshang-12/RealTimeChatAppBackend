@@ -10,10 +10,6 @@ const authenticateToken = async (req, res, next) => {
       (authHeader && authHeader.startsWith("Bearer ") && authHeader.split(" ")[1] !== "null" && authHeader.split(" ")[1]) ||
       req.cookies?.token;
 
-    console.log("req.headers.authorization:", req.headers.authorization);
-    console.log("req.cookies.token:", req.cookies?.token);
-    console.log("final token:", token);
-
     if (!token) {
       return res.status(401).json({ error: "No token provided" });
     }

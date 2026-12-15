@@ -59,43 +59,40 @@ exports.chatMessage = async (req, res) => {
 // Send a new message to a friend
 exports.sendMessage = async (req, res) => {
   try {
-    const userId = req.user.userId; // Get the logged-in user's ID
+    const userId = req.user.userId;
     const friendId = req.params.friendId;
-    const { message } = req.body;
+    const { message, messageType, fileType } = req.body;
 
+    if (!friendId) return res.status(400).json({ message: "Friend ID is required" });
     if (!message || message.trim().length === 0) {
       return res.status(400).json({ message: "Message cannot be empty" });
     }
 
-    // Check if the chat exists, if not, create a new one
+    // Ensure chat exists (order-independent participants)
     let chat = await Chat.findOne({
       participants: {
-        $all: [
-          new mongoose.Types.ObjectId(userId), // Use new keyword to create ObjectId
-          new mongoose.Types.ObjectId(friendId), // Use new keyword to create ObjectId
-        ],
+        $all: [new mongoose.Types.ObjectId(userId), new mongoose.Types.ObjectId(friendId)],
       },
     });
 
     if (!chat) {
-      chat = new Chat({
-        participants: [new mongoose.Types.ObjectId(userId), new mongoose.Types.ObjectId(friendId)], // Ensure ObjectId instances are created with 'new'
-        messages: [],
-      });
+      chat = await Chat.create({ participants: [userId, friendId] });
     }
 
-    // Create the message object
-    const newMessage = {
-      sender: new mongoose.Types.ObjectId(userId), // Ensure sender ObjectId is created with 'new'
+    // Persist message in Message collection
+    const messageDoc = await Message.create({
+      chat: chat._id,
+      sender: userId,
       content: message,
-      timestamp: new Date(),
-    };
+      messageType: messageType || "text",
+      fileType: fileType || null,
+    });
 
-    // Push the new message to the chat's messages array
-    chat.messages.push(newMessage);
+    // Track last message for quick chat previews
+    chat.lastMessage = messageDoc._id;
     await chat.save();
 
-    return res.status(201).json(newMessage); // Return the newly created message
+    return res.status(201).json(messageDoc);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });

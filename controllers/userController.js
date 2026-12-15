@@ -22,6 +22,39 @@ exports.getUserDetails = async (req, res) => {
 
 
 // =========================
+// UPDATE PROFILE (limited fields)
+// =========================
+exports.updateUser = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+
+    const allowedFields = ["name", "avatar", "bio", "status"];
+    const update = {};
+    allowedFields.forEach((field) => {
+      if (req.body[field] !== undefined) update[field] = req.body[field];
+    });
+
+    if (Object.keys(update).length === 0) {
+      return res.status(400).json({ message: "No valid fields to update" });
+    }
+
+    const user = await User.findByIdAndUpdate(userId, update, {
+      new: true,
+      runValidators: true,
+      select: "-password",
+    });
+
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    res.json(user);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+
+// =========================
 // GET FRIEND LIST
 // =========================
 exports.getFriendsList = async (req, res) => {
@@ -107,16 +140,18 @@ exports.getReceivedRequests = async (req, res) => {
     const requests = await FriendRequest.find({ receiver: req.user.userId })
       .populate("sender", "username email name").lean();
 
-    requests.forEach(r => {
-      return {
-        ...r,
-        username: r.sender.username,
-        email: r.sender.email,
-        name: r.sender.name
-      }
-    });
+      console.log("req", requests);
+      
+    const shaped = requests.map(r => ({
+      ...r,
+      username: r.sender.username,
+      email: r.sender.email,
+      name: r.sender.name,
+      senderId: r.sender._id,
+      sender: undefined, // prevent nested sender object
+    }));
 
-    res.json(requests);
+    res.json(shaped);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });
@@ -131,7 +166,10 @@ exports.getReceivedRequests = async (req, res) => {
 exports.acceptRequest = async (req, res) => {
   try {
     const receiver = req.user.userId;
+    console.log("receiver", receiver);
+    
     const { senderId } = req.body;
+    console.log("senderId", senderId);
 
     const request = await FriendRequest.findOneAndDelete({
       sender: senderId,

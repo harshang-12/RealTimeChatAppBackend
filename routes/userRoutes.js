@@ -9,6 +9,7 @@ const {
   getReceivedRequests,
   declineRequest,
   removeFriend,
+  updateUser,
 } = require("../controllers/userController");
 const authenticateToken = require("../middleware/authMiddleware"); // Import the auth middleware
 
@@ -25,6 +26,7 @@ router.post("/accept-request", authenticateToken, acceptRequest);
 
 // Route for getting the details of the currently authenticated user (protected by auth middleware)
 router.get("/me", authenticateToken, getUserDetails);
+router.put("/update", authenticateToken, updateUser);
 
 // Route for getting the list of friends of the authenticated user (protected by auth middleware)
 router.get("/friends", authenticateToken, getFriendsList);
