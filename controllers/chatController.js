@@ -34,7 +34,7 @@ exports.chatMessage = async (req, res) => {
     const skip = (page - 1) * limit;
 
     // Step 3 — Fetch messages from Message collection
-    const messages = await Message.find({ chat: chat._id })
+    const messages = await Message.find({ chat: chat._id, deletedBy: { $ne: userId } })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)

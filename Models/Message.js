@@ -6,6 +6,8 @@ const messageSchema = new mongoose.Schema({
     content: { type: String },
     messageType: { type: String, enum: ["text", "image", "video", "document"], default: "text" },
     fileType: { type: String },
+    isForwarded: { type: Boolean, default: false },
+    deletedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     seenBy: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 }, { timestamps: true });
 
