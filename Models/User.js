@@ -15,6 +15,17 @@ const UserSchema = new mongoose.Schema(
       default: "offline",
     },
     lastSeen: { type: Date, default: Date.now },
+    chatSettings: {
+      autoDeleteAfter: {
+        type: String,
+        enum: ["immediately", "2_days", "7_days", "never"],
+        default: "never",
+      },
+      chatBackground: {
+        type: String,
+        default: "",
+      },
+    },
   },
   { timestamps: true }
 );

@@ -1,42 +1,39 @@
 const express = require("express");
-const router = express.Router();
+const authenticateToken = require("../middleware/authMiddleware");
 const {
   sendRequest,
+  cancelRequest,
   acceptRequest,
   getUserDetails,
+  getUserPublicProfile,
   getFriendsList,
   getAllUsers,
   getReceivedRequests,
   declineRequest,
   removeFriend,
   updateUser,
+  updateChatSettings,
 } = require("../controllers/userController");
-const authenticateToken = require("../middleware/authMiddleware"); // Import the auth middleware
 
-// Route for sending a friend request (protected by auth middleware)
+const router = express.Router();
 
+router.use(authenticateToken);
 
-router.post("/send-request", authenticateToken, sendRequest);
+router.get("/me", getUserDetails);
+router.put("/update", updateUser);
+router.put("/chat-settings", updateChatSettings);
+router.get("/profile/:userId", getUserPublicProfile);
 
- 
-router.post("/decline-request", authenticateToken, declineRequest);
+router.get("/friends", getFriendsList);
+router.post("/remove-friend", removeFriend);
 
-// Route for accepting a friend request (protected by auth middleware)
-router.post("/accept-request", authenticateToken, acceptRequest);
+router.get("/all-users", getAllUsers);
+router.get("/discover", getAllUsers);
 
-// Route for getting the details of the currently authenticated user (protected by auth middleware)
-router.get("/me", authenticateToken, getUserDetails);
-router.put("/update", authenticateToken, updateUser);
-
-// Route for getting the list of friends of the authenticated user (protected by auth middleware)
-router.get("/friends", authenticateToken, getFriendsList);
-
-router.post("/remove-friend", authenticateToken, removeFriend);
-
-
-// Route for getting a list of all users (protected by auth middleware)
-router.get("/all-users", authenticateToken, getAllUsers);
-
-router.get("/received-requests", authenticateToken, getReceivedRequests);
+router.post("/send-request", sendRequest);
+router.post("/cancel-request", cancelRequest);
+router.post("/accept-request", acceptRequest);
+router.post("/decline-request", declineRequest);
+router.get("/received-requests", getReceivedRequests);
 
 module.exports = router;

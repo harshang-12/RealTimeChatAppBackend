@@ -1,24 +1,23 @@
 const jwt = require("jsonwebtoken");
 const User = require("../Models/User");
+const env = require("../config/env");
 
 const authenticateToken = async (req, res, next) => {
   try {
-    // Read token from Authorization header OR cookies
     const authHeader = req.headers.authorization;
-
     const token =
-      (authHeader && authHeader.startsWith("Bearer ") && authHeader.split(" ")[1] !== "null" && authHeader.split(" ")[1]) ||
+      (authHeader &&
+        authHeader.startsWith("Bearer ") &&
+        authHeader.split(" ")[1] !== "null" &&
+        authHeader.split(" ")[1]) ||
       req.cookies?.token;
 
     if (!token) {
       return res.status(401).json({ error: "No token provided" });
     }
 
-    // Verify token
-    const decoded = jwt.verify(token, process.env.SECRET_KEY || "your_secret_key");
-
-    // Find user
-    const user = await User.findById(decoded.id);
+    const decoded = jwt.verify(token, env.SECRET_KEY);
+    const user = await User.findById(decoded.id).select("_id username");
     if (!user) {
       return res.status(401).json({ error: "Invalid token" });
     }

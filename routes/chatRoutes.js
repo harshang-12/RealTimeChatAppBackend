@@ -1,14 +1,17 @@
-// routes/chatRoutes.js
-const express = require('express');
-const { chatMessage, sendMessage } = require('../controllers/chatController');
-const authenticateToken = require('../middleware/authMiddleware');
+const express = require("express");
+const {
+  chatMessage,
+  sendMessage,
+  flushImmediate,
+  updateChatSettings,
+} = require("../controllers/chatController");
+const authenticateToken = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-// Route to fetch chat messages for a specific friend
-router.get('/chats/:friendId', authenticateToken, chatMessage);
-
-// Route to send a new message to a friend
-router.post('/chats/:friendId', authenticateToken, sendMessage);
+router.get("/chats/:friendId", authenticateToken, chatMessage);
+router.post("/chats/:friendId", authenticateToken, sendMessage);
+router.put("/chats/:friendId/settings", authenticateToken, updateChatSettings);
+router.post("/chats/:friendId/flush-immediate", authenticateToken, flushImmediate);
 
 module.exports = router;

@@ -1,239 +1,86 @@
-const User = require("../Models/User");
-const Friend = require("../Models/Friend");
-const FriendRequest = require("../Models/FriendRequest");
-const BlockedUser = require("../Models/BlockedUser");
-const Chat = require("../Models/Chat");
+const userService = require("../services/userService");
+const { asyncHandler } = require("../middleware/errorHandler");
 
+exports.getUserDetails = asyncHandler(async (req, res) => {
+  const user = await userService.getProfile(req.user.userId);
+  res.json(user);
+});
 
-// =========================
-// GET LOGGED-IN USER DETAILS
-// =========================
-exports.getUserDetails = async (req, res) => {
-  try {
-    const user = await User.findById(req.user.userId).select("-password");
-    if (!user) return res.status(404).json({ message: "User not found" });
+exports.getUserPublicProfile = asyncHandler(async (req, res) => {
+  const profile = await userService.getUserPublicProfile(
+    req.user.userId,
+    req.params.userId
+  );
+  res.json(profile);
+});
 
-    res.json(user);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
+exports.updateUser = asyncHandler(async (req, res) => {
+  const user = await userService.updateProfile(req.user.userId, req.body);
+  res.json(user);
+});
 
+exports.updateChatSettings = asyncHandler(async (req, res) => {
+  const user = await userService.updateChatSettings(req.user.userId, req.body);
+  res.json(user);
+});
 
-// =========================
-// UPDATE PROFILE (limited fields)
-// =========================
-exports.updateUser = async (req, res) => {
-  try {
-    const userId = req.user.userId;
+exports.getFriendsList = asyncHandler(async (req, res) => {
+  const friends = await userService.getFriends(req.user.userId);
+  res.json(friends);
+});
 
-    const allowedFields = ["name", "avatar", "bio", "status"];
-    const update = {};
-    allowedFields.forEach((field) => {
-      if (req.body[field] !== undefined) update[field] = req.body[field];
-    });
+exports.getAllUsers = asyncHandler(async (req, res) => {
+  const result = await userService.discoverUsers({
+    userId: req.user.userId,
+    search: req.query.search || "",
+    filter: req.query.filter || "all",
+    page: req.query.page || 1,
+    limit: req.query.limit || 20,
+  });
+  res.json(result);
+});
 
-    if (Object.keys(update).length === 0) {
-      return res.status(400).json({ message: "No valid fields to update" });
-    }
+exports.sendRequest = asyncHandler(async (req, res) => {
+  const result = await userService.sendFriendRequest(
+    req.user.userId,
+    req.body.receiverId
+  );
+  res.status(200).json(result);
+});
 
-    const user = await User.findByIdAndUpdate(userId, update, {
-      new: true,
-      runValidators: true,
-      select: "-password",
-    });
+exports.cancelRequest = asyncHandler(async (req, res) => {
+  const result = await userService.cancelFriendRequest(
+    req.user.userId,
+    req.body.receiverId
+  );
+  res.status(200).json(result);
+});
 
-    if (!user) return res.status(404).json({ message: "User not found" });
+exports.getReceivedRequests = asyncHandler(async (req, res) => {
+  const requests = await userService.getReceivedRequests(req.user.userId);
+  res.json(requests);
+});
 
-    res.json(user);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
+exports.acceptRequest = asyncHandler(async (req, res) => {
+  const result = await userService.acceptFriendRequest(
+    req.user.userId,
+    req.body.senderId
+  );
+  res.status(200).json(result);
+});
 
+exports.declineRequest = asyncHandler(async (req, res) => {
+  const result = await userService.declineFriendRequest(
+    req.user.userId,
+    req.body.senderId
+  );
+  res.status(200).json(result);
+});
 
-// =========================
-// GET FRIEND LIST
-// =========================
-exports.getFriendsList = async (req, res) => {
-  try {
-    const friends = await Friend.find({ user: req.user.userId })
-      .populate("friend", "username email name");
-
-    res.json(friends.map(f => f.friend));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
-
-// =========================
-// GET ALL USERS + RELATION STATUS
-// =========================
-exports.getAllUsers = async (req, res) => {
-  try {
-    const userId = req.user.userId;
-
-    const users = await User.find({ _id: { $ne: userId } }).select("-password");
-
-    const requestsSent = await FriendRequest.find({ sender: userId }).select("receiver");
-    const requestsReceived = await FriendRequest.find({ receiver: userId }).select("sender");
-    const friends = await Friend.find({ user: userId }).select("friend");
-
-    const sentIds = requestsSent.map(r => r.receiver.toString());
-    const receivedIds = requestsReceived.map(r => r.sender.toString());
-    const friendIds = friends.map(f => f.friend.toString());
-
-    const list = users.map(u => {
-      let status = "not_sent";
-      if (receivedIds.includes(u._id.toString())) status = "request_received";
-      if (sentIds.includes(u._id.toString())) status = "request_sent";
-      if (friendIds.includes(u._id.toString())) status = "friend";
-      return { ...u.toObject(), status };
-    });
-
-    res.json(list);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
-
-// =========================
-// SEND FRIEND REQUEST
-// =========================
-exports.sendRequest = async (req, res) => {
-  try {
-    const sender = req.user.userId;
-    const { receiverId } = req.body;
-
-    if (sender === receiverId)
-      return res.status(400).json({ message: "You cannot send request to yourself" });
-
-    // prevent sending request if already friend
-    const isFriend = await Friend.findOne({ user: sender, friend: receiverId });
-    if (isFriend) return res.status(400).json({ message: "Already friends" });
-
-    await FriendRequest.create({ sender, receiver: receiverId });
-
-    res.status(200).json({ message: "Friend request sent" });
-  } catch (err) {
-    if (err.code === 11000)
-      return res.status(400).json({ message: "Friend request already sent" });
-
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
-
-
-// =========================
-// GET RECEIVED REQUESTS
-// =========================
-exports.getReceivedRequests = async (req, res) => {
-  try {
-    const requests = await FriendRequest.find({ receiver: req.user.userId })
-      .populate("sender", "username email name").lean();
-
-      console.log("req", requests);
-      
-    const shaped = requests.map(r => ({
-      ...r,
-      username: r.sender.username,
-      email: r.sender.email,
-      name: r.sender.name,
-      senderId: r.sender._id,
-      sender: undefined, // prevent nested sender object
-    }));
-
-    res.json(shaped);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
-
-
-// =========================
-// ACCEPT FRIEND REQUEST
-// =========================
-exports.acceptRequest = async (req, res) => {
-  try {
-    const receiver = req.user.userId;
-    console.log("receiver", receiver);
-    
-    const { senderId } = req.body;
-    console.log("senderId", senderId);
-
-    const request = await FriendRequest.findOneAndDelete({
-      sender: senderId,
-      receiver
-    });
-
-    if (!request)
-      return res.status(400).json({ message: "No friend request found" });
-
-    await Friend.create([{ user: receiver, friend: senderId }, { user: senderId, friend: receiver }]);
-
-    // create chat if not exists
-    let chat = await Chat.findOne({ participants: { $all: [senderId, receiver] } });
-    if (!chat) chat = await Chat.create({ participants: [senderId, receiver] });
-
-    res.status(200).json({ message: "Friend request accepted", chatId: chat._id });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
-
-
-// =========================
-// DECLINE REQUEST
-// =========================
-exports.declineRequest = async (req, res) => {
-  try {
-    const receiver = req.user.userId;
-    const { senderId } = req.body;
-
-    await FriendRequest.findOneAndDelete({ sender: senderId, receiver });
-
-    res.status(200).json({ message: "Friend request declined" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
-
-
-// =========================
-// REMOVE FRIEND
-// =========================
-exports.removeFriend = async (req, res) => {
-  try {
-    const user = req.user.userId;
-    const { friendId } = req.body;
-
-    await Friend.deleteMany({
-      $or: [
-        { user, friend: friendId },
-        { user: friendId, friend: user }
-      ]
-    });
-
-    await Chat.deleteOne({ participants: { $all: [user, friendId] } });
-
-    res.status(200).json({ message: "Friend removed" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
+exports.removeFriend = asyncHandler(async (req, res) => {
+  const result = await userService.removeFriend(
+    req.user.userId,
+    req.body.friendId
+  );
+  res.status(200).json(result);
+});

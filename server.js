@@ -1,63 +1,52 @@
-// server.js
-require('dotenv').config();
-const express = require('express');
-const mongoose = require('mongoose');
-const cors = require('cors');
-const cookieParser = require('cookie-parser');
-const morgan = require('morgan');
+require("dotenv").config();
+const express = require("express");
+const path = require("path");
+const cors = require("cors");
+const cookieParser = require("cookie-parser");
+const morgan = require("morgan");
 
-// WebSocket initializer
-const initializeWebSocket = require('./websocket');
+const env = require("./config/env");
+const { connectDatabase } = require("./config/db");
+const apiRoutes = require("./routes");
+const { notFoundHandler, errorHandler } = require("./middleware/errorHandler");
+const initializeWebSocket = require("./websocket");
 
-// Routes
-const authRoutes = require('./routes/authRoutes');
-const chatRoutes = require('./routes/chatRoutes');
-const userRoutes = require('./routes/userRoutes');
-const uploadRoutes = require('./routes/upload');
-
-// Express App
 const app = express();
-const PORT = process.env.PORT || 3000;
 
 // ===== Middlewares =====
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 app.use(cookieParser());
-app.use(express.json());
-
+app.use(express.json({ limit: "2mb" }));
 app.use(
   cors({
-    origin: [
-      "http://localhost:5173",
-      "http://192.168.1.2:5173",
-      "https://realtimechatapp-drab.vercel.app"
-    ],
+    origin: env.CORS_ORIGINS,
     credentials: true,
   })
 );
 
-// Static folder
-app.use("/uploads", express.static("uploads"));
+// Static uploads
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-// ===== Routes =====
-app.get('/', (_, res) => res.send('Hello! This is Harshang chat server.'));
-app.use("/api/upload", uploadRoutes);
-app.use('/api', authRoutes);
-app.use('/api', chatRoutes);
-app.use('/api/user', userRoutes);
+// ===== Health & API Routes =====
+app.get("/", (_req, res) => {
+  res.json({ status: "ok", service: "PulseChat API" });
+});
+app.use("/api", apiRoutes);
 
-// ===== Database Connection =====
-const mongoURI = process.env.MONGO_URI || 'mongodb://localhost:27017/chat';
+// ===== Error Handling =====
+app.use(notFoundHandler);
+app.use(errorHandler);
 
-mongoose.connect(mongoURI)
-  .then(() => console.log('MongoDB connected ✔'))
-  .catch((err) => console.error('MongoDB connection error:', err));
-
-// ===== Server Start =====
-const server = app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+// ===== Bootstrap Server & WebSocket =====
+const server = app.listen(env.PORT, () => {
+  console.log(`Server running on port ${env.PORT}`);
 });
 
-// ===== WebSocket =====
 initializeWebSocket(server);
+
+connectDatabase().catch((err) => {
+  console.error("MongoDB connection error:", err);
+  process.exit(1);
+});
 
 module.exports = app;
